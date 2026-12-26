@@ -27,3 +27,17 @@ If authentication lacks package access, check gh auth status and request read:pa
 The CLI resolves the public tag via GHCR and matches the digest against up to 5,000 GitHub package versions. The seven-day rule uses the matching version's created_at. Missing metadata or an ineligible image stops the check. Use only the printed digest reference for downstream builds. Age alone does not guarantee image safety.
 
 This version supports ghcr.io/organization/package:tag only. GitHub Actions runs offline tests. Build enforcement and Dockerfile parsing are separate steps.
+
+## Offline Dockerfile inventory
+
+    python discover.py examples/Dockerfile
+
+Prints literal FROM and external COPY --from= references once, in first-use order.
+Prior stage aliases, numeric COPY stage references and FROM scratch are skipped.
+The sample is for parsing only. No registry requests or Docker daemon are needed.
+
+This is a limited inventory helper, not a build authorization check. It assumes
+standard Dockerfile syntax and no named build contexts. Variables in image names,
+parser directives, heredocs, ONBUILD and RUN mounts are unsupported. It does
+not validate Dockerfile syntax, inspect inherited instructions, verify image age
+or rewrite tags. Do not use its exit status alone to approve a build.
