@@ -7,4 +7,23 @@ Run in PowerShell with Python 3.11 or newer.
     py -3 -m unittest -v
     py -3 gate.py ("sha256:" + ("a" * 64)) "2025-04-01T12:00:00Z"
 
-The workflow runs unit tests only. Before enforcing this in a build, resolve the tag and fetch the timestamp from a trusted registry for that digest, then build using the approved digest. User-supplied dates cannot establish provenance.
+## Public GHCR check
+
+Use Python 3.11+ and a GitHub CLI login with package read access. In PowerShell, from the repository root, run the tests and then check a public organization-owned image.
+
+    python -m unittest -v
+    $previous = $env:GH_TOKEN
+    try {
+        $env:GH_TOKEN = gh auth token
+        if ($LASTEXITCODE -ne 0) { throw "Check gh auth status" }
+        python ghcr.py ghcr.io/astral-sh/uv:latest
+        if ($LASTEXITCODE -ne 0) { throw "Image not approved" }
+    } finally {
+        $env:GH_TOKEN = $previous
+    }
+
+If authentication lacks package access, check gh auth status and request read:packages via gh auth refresh -h github.com -s read:packages if appropriate. Never paste tokens into chat or commit them.
+
+The CLI resolves the public tag via GHCR and matches the digest against up to 5,000 GitHub package versions. The seven-day rule uses the matching version's created_at. Missing metadata or an ineligible image stops the check. Use only the printed digest reference for downstream builds. Age alone does not guarantee image safety.
+
+This version supports ghcr.io/organization/package:tag only. GitHub Actions runs offline tests. Build enforcement and Dockerfile parsing are separate steps.
