@@ -86,3 +86,48 @@ The approver and ticket are descriptive fields. The tool cannot verify
 authorization. Require independent review of the policy, exceptions and
 checker and load all three from a protected revision outside PR control.
 Use the returned digest for the build. This CLI does not modify the Dockerfile.
+
+## Reusable GitHub Actions gate
+
+After merging, use Actions > Container image gate > Run workflow. The default
+example checks a live tag, which can be too new. Use examples/Dockerfile to
+exercise a deliberate denial. GitHub must grant the job token package read
+access. A denied API request stops the job.
+
+For another repository, replace GATE_COMMIT with the reviewed 40-character
+commit containing the workflow. This example assumes the caller has the
+same examples/Dockerfile.ghcr file.
+
+```yaml
+name: Verify base
+on: workflow_dispatch
+permissions:
+  contents: read
+  packages: read
+jobs:
+  gate:
+    uses: Franklin-Cloud-Portfolio/container-image-security-gate/.github/workflows/image-gate.yml@GATE_COMMIT
+    with:
+      dockerfile: examples/Dockerfile.ghcr
+  build:
+    needs: gate
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Build a minimal image from the checked digest
+        env:
+          BASE: ${{ fromJSON(needs.gate.outputs.images)['ghcr.io/astral-sh/uv:latest'] }}
+        run: |
+          test -n "$BASE"
+          printf 'FROM %s\n' "$BASE" | docker build -
+```
+
+The workflow reads the caller's file as data and runs the checker from a
+separate pinned commit. Update the internal checkout SHA after reviewing
+checker or policy changes. That revision has no active exceptions. To enable
+them, review a root exceptions.toml in the checker repository and pin the
+resulting commit. Protect the caller workflow and both pins.
+
+Only 1–50 discovered images, tagged GHCR inputs and pinned outputs are
+supported. The checker does not rewrite or authorize arbitrary Dockerfiles.
+The example builds a fresh one-line Dockerfile. Real builds must use every
+verified digest and prevent additional unchecked image sources.

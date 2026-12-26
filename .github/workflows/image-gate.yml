@@ -1,0 +1,91 @@
+name: Container image gate
+on:
+  workflow_call:
+    inputs:
+      dockerfile:
+        type: string
+        default: Dockerfile
+    outputs:
+      images:
+        description: JSON map of source references to verified digest references
+        value: ${{ jobs.gate.outputs.images }}
+  workflow_dispatch:
+    inputs:
+      dockerfile:
+        description: Relative Dockerfile path
+        type: string
+        default: examples/Dockerfile.ghcr
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      images: ${{ steps.verify.outputs.images }}
+    steps:
+      - name: Load reviewed checker and policy
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: Franklin-Cloud-Portfolio/container-image-security-gate
+          ref: ca27d76bedd20052edf929f234844ce1d735dead
+          path: checker
+          persist-credentials: false
+      - name: Load caller as data
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: source
+          persist-credentials: false
+      - id: verify
+        name: Check all image references
+        working-directory: checker
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE_PATH: ${{ inputs.dockerfile }}
+        run: |
+          python3 -I - <<'PY'
+          import json, os, re, sys
+          from pathlib import Path
+
+          sys.path.insert(0, str(Path.cwd()))
+          from approvals import parse
+          from discover import discover
+          from registry import inspect, rules
+
+          root = Path("../source").resolve(strict=True)
+          path = Path(os.environ["FILE_PATH"])
+          if path.is_absolute() or ".." in path.parts:
+              sys.exit("Invalid relative path")
+          file = (root / path).resolve(strict=True)
+          if not file.is_relative_to(root) or not file.is_file() or ".git" in file.parts:
+              sys.exit("Invalid Dockerfile location")
+          if file.stat().st_size > 1048576:
+              sys.exit("Dockerfile exceeds 1 MiB")
+          text = file.read_text(encoding="utf-8-sig")
+          policy = rules(Path("registries.toml").read_text())
+          exceptions = Path("exceptions.toml")
+          entries = parse(exceptions.read_text()) if exceptions.exists() else {}
+          refs = discover(text)
+          if not refs or len(refs) > 50:
+              sys.exit("Expected 1 to 50 external images")
+          pins = inspect(text, policy, os.environ["GH_TOKEN"], entries)
+          mapping = dict(zip(refs, pins, strict=True))
+          for ref, pin in mapping.items():
+              if not re.fullmatch(r"ghcr\.io/[a-z0-9-]+/[a-z0-9._-]+@sha256:[0-9a-f]{64}", pin):
+                  sys.exit("Expected a pinned GHCR reference")
+              if pin.split("@")[0] != ref.split(":")[0]:
+                  sys.exit("Repository mismatch")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("images=" + json.dumps(mapping, separators=(",", ":")), file=out)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              print("### Verified image references", file=summary)
+              for ref, pin in mapping.items():
+                  print(f"- `{ref}` -> `{pin}`", file=summary)
+          PY
+      - name: Record rejection
+        if: failure()
+        run: echo '### Gate failed. See the failed step for details.' >> "$GITHUB_STEP_SUMMARY"
