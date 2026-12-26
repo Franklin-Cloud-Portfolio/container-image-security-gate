@@ -41,3 +41,25 @@ standard Dockerfile syntax and no named build contexts. Variables in image names
 parser directives, heredocs, ONBUILD and RUN mounts are unsupported. It does
 not validate Dockerfile syntax, inspect inherited instructions, verify image age
 or rewrite tags. Do not use its exit status alone to approve a build.
+
+## Registry checks (Python 3.11+)
+
+    python registry.py examples/Dockerfile
+    python registry.py examples/Dockerfile.ghcr
+
+The first demo intentionally exits 2 because python:3.12-slim uses Docker Hub.
+The second needs GH_TOKEN as described above. It prints a pinned reference
+only if the GHCR age check passes. A recent release may be blocked.
+
+Edit registries.toml or pass --policy PATH. Quote exact lowercase hosts,
+including any port. Unknown hosts default to deny. Docker Hub shorthand
+uses docker.io. The sample blocks Docker Hub because its age lookup is
+not implemented. The quarantine action supports only ghcr.io with an
+explicit organization, package and tag. The allow action trusts every
+repository on the host and skips age checks, leaving tags mutable.
+Use only a reviewed policy from a trusted source.
+
+This command checks references found by the limited inventory helper above.
+It does not rewrite Dockerfiles or enforce which digest a subsequent build
+pulls. Scratch-only files produce no output. A zero exit code alone is
+insufficient to authorize arbitrary Dockerfiles.

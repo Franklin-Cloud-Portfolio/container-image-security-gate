@@ -1,0 +1,4 @@
+[registries]
+"ghcr.io" = "quarantine"
+"docker.io" = "deny"
+# "registry.example.com" = "allow"
