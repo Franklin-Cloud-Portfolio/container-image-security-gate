@@ -63,3 +63,26 @@ This command checks references found by the limited inventory helper above.
 It does not rewrite Dockerfiles or enforce which digest a subsequent build
 pulls. Scratch-only files produce no output. A zero exit code alone is
 insufficient to authorize arbitrary Dockerfiles.
+
+## Optional quarantine exceptions
+
+    python -m unittest -v test_approvals
+    python registry.py examples/Dockerfile.ghcr --exceptions examples/exceptions.toml
+
+The tests use simulated registry responses and a fixed UTC clock. The second
+command needs GH_TOKEN. The example is intentionally expired and grants
+no access. Without --exceptions, there are no waivers.
+
+Each [[exceptions]] entry must include the six quoted strings in the sample.
+An exception expires at 00:00 UTC at the start of its expires date. Only the
+exact GHCR repository and verified digest can waive the age check. A moved
+tag does not inherit approval. Expired entries are ignored. Invalid or
+duplicate entries fail the check. An exception never authorizes a denied
+registry, missing metadata or a future publication date.
+
+Each waiver emits a JSON record on stderr, including the reason, ticket,
+approver and time. Keep these fields free of secrets and retain CI logs.
+The approver and ticket are descriptive fields. The tool cannot verify
+authorization. Require independent review of the policy, exceptions and
+checker and load all three from a protected revision outside PR control.
+Use the returned digest for the build. This CLI does not modify the Dockerfile.

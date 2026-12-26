@@ -7,7 +7,8 @@ from datetime import datetime, timezone
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from gate import check
+from gate import check, Quarantined
+from approvals import waived
 
 
 def fetch(url, token=None, manifest=False):
@@ -79,10 +80,15 @@ def published_at(owner, package, digest, token):
     raise ValueError("Digest publication date unavailable")
 
 
-def verify(image, token):
+def verify(image, token, approvals=None):
     owner, package, digest = resolve(image)
     published = published_at(owner, package, digest, token)
-    check(digest, published, datetime.now(timezone.utc))
+    now = datetime.now(timezone.utc)
+    try:
+        check(digest, published, now)
+    except Quarantined:
+        if published > now or not waived(approvals or {}, f"ghcr.io/{owner}/{package}", digest, now):
+            raise
     return f"ghcr.io/{owner}/{package}@{digest}"
 
 

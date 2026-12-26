@@ -41,7 +41,7 @@ class RegistryPolicyTests(unittest.TestCase):
     def test_quarantine(self, check):
         policy = rules('[registries]\n"ghcr.io"="quarantine"')
         self.assertEqual(inspect("FROM ghcr.io/org/app:v1", policy, "key"), ["pinned"])
-        check.assert_called_once_with("ghcr.io/org/app:v1", "key")
+        check.assert_called_once_with("ghcr.io/org/app:v1", "key", None)
 
     @patch("registry.verify", side_effect=ValueError("Too new"))
     def test_rejection(self, check):

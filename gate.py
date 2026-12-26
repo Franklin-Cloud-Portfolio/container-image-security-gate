@@ -4,6 +4,10 @@ import re
 from datetime import datetime, timedelta, timezone
 
 
+class Quarantined(ValueError):
+    """Only the minimum age requirement failed."""
+
+
 def check(digest, published, now):
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
         raise ValueError("Expected a SHA-256 image digest")
@@ -13,7 +17,7 @@ def check(digest, published, now):
     # Exclude the publication day, then wait seven complete UTC days.
     eligible = day + timedelta(days=8)
     if now.astimezone(timezone.utc).date() < eligible:
-        raise ValueError(f"Blocked until {eligible} 00:00 UTC")
+        raise Quarantined(f"Blocked until {eligible} 00:00 UTC")
     return digest
 
 
