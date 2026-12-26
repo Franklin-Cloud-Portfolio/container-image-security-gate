@@ -7,6 +7,7 @@ from pathlib import Path
 
 from discover import discover
 from ghcr import verify
+import approvals
 
 
 def hostname(value):
@@ -48,7 +49,7 @@ def registry(image):
     return host
 
 
-def inspect(text, policy, token=None):
+def inspect(text, policy, token=None, exceptions=None):
     plan = []
     for image in discover(text):
         host = registry(image)
@@ -57,7 +58,7 @@ def inspect(text, policy, token=None):
             raise ValueError(f"Blocked {image} (registry {host})")
         plan.append((action, image))
     # Validate all sources before contacting a registry.
-    return [verify(image, token) if action == "quarantine" else image
+    return [verify(image, token, exceptions) if action == "quarantine" else image
             for action, image in plan]
 
 
@@ -66,11 +67,13 @@ if __name__ == "__main__":
     parser.add_argument("file", type=Path)
     parser.add_argument("--policy", type=Path,
                         default=Path(__file__).with_name("registries.toml"))
+    parser.add_argument("--exceptions", type=Path, help="Trusted TOML age exceptions")
     args = parser.parse_args()
     try:
         policy = rules(args.policy.read_text(encoding="utf-8-sig"))
+        entries = approvals.parse(args.exceptions.read_text(encoding="utf-8-sig")) if args.exceptions else {}
         for result in inspect(args.file.read_text(encoding="utf-8-sig"),
-                              policy, os.getenv("GH_TOKEN")):
+                              policy, os.getenv("GH_TOKEN"), entries):
             print(result)
     except (ValueError, OSError, TypeError, KeyError, OverflowError) as exc:
         parser.error(str(exc))

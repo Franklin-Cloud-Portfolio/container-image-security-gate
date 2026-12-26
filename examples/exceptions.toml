@@ -1,0 +1,8 @@
+# Expired example for documentation only. Never include secrets here.
+[[exceptions]]
+image = "ghcr.io/example/app"
+digest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+reason = "Emergency security patch"
+approved_by = "security-team"
+ticket = "SEC-1234"
+expires = "2025-01-02"
